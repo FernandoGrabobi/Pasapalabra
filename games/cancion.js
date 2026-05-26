@@ -1,80 +1,129 @@
 // ============================================================
-//  CANCION.JS — Reconocer canción
+//  CANCION.JS — Reconocer canción (versión simplificada)
+//  El admin pone la canción en vivo. Aquí solo se eligen
+//  qué equipo(s) adivinaron y se les suman los puntos.
 // ============================================================
 
-let cancionState = { phase:'setup', timerVal:5, interval:null, revealed:false };
-
 function renderCancion() {
-  cancionState = { phase:'setup', timerVal:5, interval:null, revealed:false };
   const gc = document.getElementById('game-content');
   gc.innerHTML = `
-    <div class="cancion-wrap">
-      <div class="cancion-setup" id="can-setup">
-        <h3 style="font-family:var(--font-title);color:var(--gold);letter-spacing:.1em">🎤 RECONOCER CANCIÓN</h3>
-        <p style="color:var(--text-dim)">El admin pone la canción y configura el tiempo. Los equipos deben adivinar antes de que termine.</p>
-        <label style="color:var(--text-dim);font-size:.9rem">NOMBRE DE LA CANCIÓN (solo lo ve el admin)</label>
-        <input id="can-song" placeholder="Nombre de la canción..."/>
-        <label style="color:var(--text-dim);font-size:.9rem">ARTISTA (opcional)</label>
-        <input id="can-artist" placeholder="Artista..."/>
-        <label style="color:var(--text-dim);font-size:.9rem">SEGUNDOS DE ESCUCHA</label>
-        <div style="display:flex;gap:0.75rem;align-items:center">
-          ${[3,5,10,15,30].map(s =>
-            `<button class="pp-team-btn ${s===5?'active':''}" data-sec="${s}">${s}s</button>`
-          ).join('')}
-        </div>
-        <button class="btn-primary" id="can-start-btn" style="max-width:300px">▶ INICIAR CUENTA REGRESIVA</button>
+    <div class="cancion-wrap" style="max-width:700px;margin:0 auto">
+
+      <div class="g-card g-card-hl" style="text-align:center;margin-bottom:1.5rem;padding:1.5rem 1rem">
+        <div style="font-size:3.5rem;margin-bottom:.5rem">🎤</div>
+        <h2 style="font-family:var(--font-title);color:var(--gold);letter-spacing:.15em;font-size:1rem;margin-bottom:.5rem">RECONOCER CANCIÓN</h2>
+        <p style="color:var(--text-dim);font-size:.9rem">Poné la canción vos mismo. El equipo que adivine recibe <strong style="color:var(--gold)">+2 puntos</strong> directamente.</p>
       </div>
-      <div id="can-play" style="display:none;text-align:center">
-        <div class="cancion-icon">🎵</div>
-        <div class="cancion-timer-big" id="can-timer">5</div>
-        <div class="cancion-reveal" id="can-reveal" style="display:none"></div>
-        <div style="display:flex;gap:1rem;justify-content:center;margin-top:1.5rem;flex-wrap:wrap" id="can-reveal-btns"></div>
-        <button class="btn-danger" id="can-award-btn" style="max-width:300px;margin:1rem auto;display:block">🏆 ASIGNAR PUNTOS</button>
-        <button class="btn-secondary" id="can-restart-btn">↺ NUEVA CANCIÓN</button>
+
+      <div class="g-section">ELEGÍ EL EQUIPO QUE ADIVINÓ</div>
+
+      <div id="can-team-grid" style="display:grid;gap:.85rem;margin-bottom:1.5rem"></div>
+
+      <div id="can-feedback" style="display:none;
+        background:rgba(45,198,83,.12);border:1.5px solid var(--green);
+        border-radius:14px;padding:1rem 1.5rem;text-align:center;
+        font-size:1.1rem;font-weight:700;color:var(--green);margin-bottom:1rem">
       </div>
+
+      <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap">
+        <button id="can-nadie-btn" style="
+          padding:.85rem 2rem;border-radius:12px;
+          border:2px solid var(--red);background:rgba(230,57,70,.1);
+          color:var(--red);font-weight:800;font-size:.95rem;
+          letter-spacing:.08em;cursor:pointer;transition:all .2s;
+          display:flex;align-items:center;gap:.5rem;
+        ">❌ NADIE ADIVINÓ</button>
+        <button id="can-nueva-btn" style="
+          padding:.85rem 2rem;border-radius:12px;
+          border:2px solid var(--gold);background:rgba(255,215,0,.08);
+          color:var(--gold);font-weight:800;font-size:.95rem;
+          letter-spacing:.08em;cursor:pointer;transition:all .2s;
+          display:flex;align-items:center;gap:.5rem;
+        ">🔄 NUEVA CANCIÓN</button>
+      </div>
+
     </div>`;
 
-  let chosenSec = 5;
-  document.querySelectorAll('[data-sec]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('[data-sec]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      chosenSec = parseInt(btn.dataset.sec);
+  // Render team buttons
+  const grid = document.getElementById('can-team-grid');
+  const cols = state.teams.length <= 4 ? state.teams.length : Math.ceil(state.teams.length / 2);
+  grid.style.gridTemplateColumns = `repeat(${Math.min(cols, 4)}, 1fr)`;
+
+  state.teams.forEach((t, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'can-team-btn';
+    btn.style.cssText = `
+      padding:1.5rem 1rem;border-radius:16px;
+      border:2px solid var(--border);background:var(--bg-card2);
+      font-size:1.05rem;font-weight:800;color:var(--text);
+      transition:all .2s;cursor:pointer;
+      display:flex;flex-direction:column;align-items:center;gap:.4rem;
+    `;
+    btn.innerHTML = `
+      <span style="font-size:2rem">${t.emoji}</span>
+      <span>${t.name}</span>
+      <span style="font-family:var(--font-display);font-size:1.4rem;color:var(--gold)">${t.score} pts</span>
+    `;
+
+    btn.addEventListener('mouseenter', () => {
+      btn.style.borderColor = 'var(--green)';
+      btn.style.background = 'rgba(45,198,83,.1)';
+      btn.style.transform = 'scale(1.04)';
     });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.borderColor = 'var(--border)';
+      btn.style.background = 'var(--bg-card2)';
+      btn.style.transform = 'scale(1)';
+    });
+
+    btn.addEventListener('click', () => {
+      // +2 pts directo
+      addPoints(i, 2);
+      renderScoreboard();
+
+      // Update score shown on button
+      btn.querySelector('span:last-child').textContent = state.teams[i].score + ' pts';
+
+      // Feedback
+      const fb = document.getElementById('can-feedback');
+      fb.textContent = `✔ +2 puntos para ${t.emoji} ${t.name}! Total: ${state.teams[i].score} pts`;
+      fb.style.display = 'block';
+
+      // Flash button green
+      btn.style.borderColor = 'var(--green)';
+      btn.style.background = 'rgba(45,198,83,.18)';
+      btn.style.color = 'var(--green)';
+
+      showToast(`🎵 +2 pts para ${t.emoji} ${t.name}`);
+
+      setTimeout(() => {
+        btn.style.borderColor = 'var(--border)';
+        btn.style.background = 'var(--bg-card2)';
+        btn.style.color = 'var(--text)';
+      }, 1500);
+    });
+
+    grid.appendChild(btn);
   });
 
-  document.getElementById('can-start-btn').addEventListener('click', () => {
-    cancionState.timerVal = chosenSec;
-    cancionState.revealed = false;
-    document.getElementById('can-setup').style.display = 'none';
-    document.getElementById('can-play').style.display = 'block';
-    document.getElementById('can-timer').textContent = chosenSec;
-    document.getElementById('can-reveal').style.display = 'none';
-    canRunTimer(chosenSec, document.getElementById('can-song').value, document.getElementById('can-artist').value);
+  const nadieBtn = document.getElementById('can-nadie-btn');
+  nadieBtn.addEventListener('mouseenter', () => { nadieBtn.style.background='rgba(230,57,70,.22)'; nadieBtn.style.transform='translateY(-2px)'; });
+  nadieBtn.addEventListener('mouseleave', () => { nadieBtn.style.background='rgba(230,57,70,.1)'; nadieBtn.style.transform='none'; });
+  const nuevaBtn = document.getElementById('can-nueva-btn');
+  nuevaBtn.addEventListener('mouseenter', () => { nuevaBtn.style.background='rgba(255,215,0,.18)'; nuevaBtn.style.transform='translateY(-2px)'; });
+  nuevaBtn.addEventListener('mouseleave', () => { nuevaBtn.style.background='rgba(255,215,0,.08)'; nuevaBtn.style.transform='none'; });
+
+  nadieBtn.addEventListener('click', () => {
+    const fb = document.getElementById('can-feedback');
+    fb.textContent = '❌ Nadie adivinó — sin puntos esta ronda';
+    fb.style.background = 'rgba(230,57,70,.1)';
+    fb.style.borderColor = 'var(--red)';
+    fb.style.color = 'var(--red)';
+    fb.style.display = 'block';
+    showToast('❌ Sin puntos esta ronda');
   });
 
-  document.getElementById('can-award-btn').addEventListener('click', () => {
-    openPointsModal('CANCIÓN - ASIGNAR PUNTOS', 'Seleccioná los equipos en orden de quien adivinó');
+  document.getElementById('can-nueva-btn').addEventListener('click', () => {
+    renderCancion();
   });
-  document.getElementById('can-restart-btn').addEventListener('click', renderCancion);
-}
-
-function canRunTimer(sec, song, artist) {
-  let t = sec;
-  const timerEl = document.getElementById('can-timer');
-  if (cancionState.interval) clearInterval(cancionState.interval);
-  cancionState.interval = setInterval(() => {
-    t--;
-    timerEl.textContent = t;
-    if (t <= 0) {
-      clearInterval(cancionState.interval);
-      // Reveal
-      const rev = document.getElementById('can-reveal');
-      rev.style.display = 'block';
-      rev.innerHTML = song
-        ? `🎵 <strong>${song}</strong>${artist ? ` — ${artist}` : ''}`
-        : '(Nombre no ingresado)';
-      timerEl.textContent = '⏰';
-    }
-  }, 1000);
 }
